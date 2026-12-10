@@ -1,0 +1,11 @@
+[theme]
+base = "light"
+primaryColor = "#ef476f"
+backgroundColor = "#fff8e7"
+secondaryBackgroundColor = "#ffe9b8"
+textColor = "#2b2d42"
+font = "sans serif"
+
+[server]
+# serves the recorded voice clips in ./static at /app/static/...
+enableStaticServing = true
