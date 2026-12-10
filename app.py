@@ -259,7 +259,7 @@ per_row = 2 if len(choices) in (2, 4) else 3
 # Real photos on the animal buttons (the emoji label stays for screen readers)
 photos = animal_photos() if (cat == "animals" and ss.photos_on) else {}
 photo_css = "".join(
-    f'.st-key-choice_{i} button {{ background: #fff url("{photos[label]}") center / cover no-repeat; }}'
+    f'.st-key-choice_{i} button {{ background: #fff url("{photos[label]}") center 22% / cover no-repeat; }}'
     f'.st-key-choice_{i} button p {{ opacity: 0; }}'
     for i, label in enumerate(choices) if label in photos
 )
