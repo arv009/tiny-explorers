@@ -26,17 +26,18 @@ ANIMALS = [
     ("🐭", "mouse", "Squeak"),
 ]
 
-# (emoji, color name, things that are this color)
+# (dot emoji, color name, real objects of that color)
+# each object: (emoji, name, photo file in static/colors, "is"/"are")
 COLORS = [
-    ("🔴", "red", [("🍓", "strawberry"), ("🚒", "fire truck")]),
-    ("🔵", "blue", [("🐳", "whale"), ("💧", "water drop")]),
-    ("🟡", "yellow", [("🍌", "banana"), ("🌞", "sun")]),
-    ("🟢", "green", [("🐸", "frog"), ("🥦", "broccoli")]),
-    ("🟠", "orange", [("🍊", "orange"), ("🥕", "carrot")]),
-    ("🟣", "purple", [("🍇", "grapes"), ("🍆", "eggplant")]),
-    ("🟤", "brown", [("🐻", "bear"), ("🍫", "chocolate")]),
-    ("⚪", "white", [("☁️", "cloud"), ("⛄", "snowman")]),
-    ("⚫", "black", [("🕷️", "spider"), ("🎱", "pool ball")]),
+    ("🔴", "red", [("🍓", "strawberry", "strawberry", "is"), ("🍅", "tomato", "tomato", "is")]),
+    ("🔵", "blue", [("🫐", "blueberries", "blueberries", "are"), ("🐦", "bird", "bird", "is")]),
+    ("🟡", "yellow", [("🌻", "sunflower", "sunflower", "is"), ("🚌", "school bus", "schoolbus", "is")]),
+    ("🟢", "green", [("🥦", "broccoli", "broccoli", "is"), ("🐸", "frog", "frog", "is")]),
+    ("🟠", "orange", [("🍊", "orange", "orange", "is"), ("🎃", "pumpkin", "pumpkin", "is")]),
+    ("🟣", "purple", [("🍆", "eggplant", "eggplant", "is"), ("🥬", "cabbage", "cabbage", "is")]),
+    ("🟤", "brown", [("🧸", "teddy bear", "teddybear", "is"), ("🍪", "cookie", "cookie", "is")]),
+    ("⚪", "white", [("⛄", "snowman", "snowman", "is"), ("🦢", "swan", "swan", "is")]),
+    ("⚫", "black", [("🐈‍⬛", "cat", "cat", "is"), ("🐦‍⬛", "crow", "crow", "is")]),
 ]
 
 SHAPES = [
@@ -124,7 +125,9 @@ def pick(items, answer, n):
 #   speak:   what the browser reads out loud
 #   answer:  the correct button label
 #   choices: list of button labels
-#   reveal:  what to say after a correct answer
+#   reveal:  text shown after a correct answer
+#   photos:  optional {button label: photo path under static/}
+#   picture_photo: optional photo path shown instead of the picture emoji
 # ---------------------------------------------------------------------------
 
 def animal_question(level):
@@ -136,10 +139,12 @@ def animal_question(level):
     if level >= 5:
         return dict(prompt=f"Who says “{sound}”?", picture=None,
                     speak=f"Who says {sound}?", answer=emoji,
-                    choices=[c[0] for c in choices], reveal=f"The {name} says {sound}!")
+                    choices=[c[0] for c in choices], reveal=f"The {name} says {sound}!",
+                    photos={c[0]: f"animals/{c[1]}.jpg" for c in choices})
     return dict(prompt=f"Where is the {name}?", picture=None,
                 speak=f"Where is the {name}?", answer=emoji,
-                choices=[c[0] for c in choices], reveal=f"{sound}! That's the {name}!")
+                choices=[c[0] for c in choices], reveal=f"{sound}! That's the {name}!",
+                photos={c[0]: f"animals/{c[1]}.jpg" for c in choices})
 
 
 def color_question(level):
@@ -149,12 +154,18 @@ def color_question(level):
     choices = pick(pool, target, n)
     emoji, name, things = target
     if level >= 5:
-        thing_emoji, thing = random.choice(things)
-        return dict(prompt=f"What color is the {thing}?", picture=thing_emoji,
-                    speak=f"What color is the {thing}?", answer=emoji,
-                    choices=[c[0] for c in choices], reveal=f"The {thing} is {name}!")
+        # show a real object, answer with the color dots
+        thing_emoji, thing, photo, verb = random.choice(things)
+        return dict(prompt=f"What color {verb} the {thing}?", picture=thing_emoji,
+                    picture_photo=f"colors/{photo}.jpg",
+                    speak=f"What color {verb} the {thing}?", answer=emoji,
+                    choices=[c[0] for c in choices], reveal=f"The {thing} {verb} {name}!")
+    # each color button shows a real object of that color
+    shown = {c[0]: random.choice(c[2]) for c in choices}
+    _, thing, _, verb = shown[emoji]
     return dict(prompt=f"Find {name}!", picture=None, speak=f"Can you find {name}?",
-                answer=emoji, choices=[c[0] for c in choices], reveal=f"That's {name}!")
+                answer=emoji, choices=[c[0] for c in choices], reveal=f"The {thing} {verb} {name}!",
+                photos={dot: f"colors/{obj[2]}.jpg" for dot, obj in shown.items()})
 
 
 def shape_question(level):
@@ -218,25 +229,23 @@ BUILDERS = {
 # ---------------------------------------------------------------------------
 
 def all_phrases():
-    p = list(PRAISE) + [TRY_AGAIN, CHAMPION]
+    """Sentences the game speaks: the questions, "try again" and level-ups.
+    (Nothing is spoken after a right answer - the next question just starts.)"""
+    p = [TRY_AGAIN, CHAMPION]
     p += [level_up_phrase(n) for n in range(2, MAX_LEVEL + 1)]
     for _, name, sound in ANIMALS:
-        p += [f"Where is the {name}?", f"{sound}! That's the {name}!",
-              f"Who says {sound}?", f"The {name} says {sound}!"]
+        p += [f"Where is the {name}?", f"Who says {sound}?"]
     for _, name, things in COLORS:
-        p += [f"Can you find {name}?", f"That's {name}!"]
-        for _, thing in things:
-            p += [f"What color is the {thing}?", f"The {thing} is {name}!"]
+        p.append(f"Can you find {name}?")
+        p += [f"What color {verb} the {thing}?" for _, thing, _, verb in things]
     for _, name in SHAPES:
-        p += [f"Can you find the {name}?", f"That's a {name}!"]
+        p.append(f"Can you find the {name}?")
     for letter in ALPHABET:
-        p += [f"Can you find the letter {letter}?", f"That's the letter {letter}!",
-              f"Can you find little {letter}?", f"That's little {letter}!"]
+        p += [f"Can you find the letter {letter}?", f"Can you find little {letter}?"]
     for letter, (_, word) in LETTER_WORDS.items():
-        p += [f"{word} starts with which letter?", f"{letter} is for {word}!"]
-    for _, one, many in COUNT_THINGS:
+        p.append(f"{word} starts with which letter?")
+    for _, _, many in COUNT_THINGS:
         p.append(f"How many {many}? Let's count!")
-        p += [count_reveal(c, one, many) for c in range(1, 11)]
     return list(dict.fromkeys(p))  # unique, keep order
 
 

@@ -2,7 +2,7 @@
 
 A simple learning game for toddlers, made with Python and Streamlit.
 
-**Games:** 🐶 Animals (real photos) · 🎨 Colors · 🔺 Shapes · 🔤 Letters · 🔢 Numbers
+**Games:** 🐶 Animals (real photos) · 🎨 Colors (photos of real objects) · 🔺 Shapes · 🔤 Letters · 🔢 Numbers
 
 **Levels:** each game has 5 levels. Get 5 ⭐ to level up.
 
@@ -23,8 +23,8 @@ Grown-ups can turn the voice or photos off, pick a level, or start over in the s
 | `content.py` | All the animals, colors, shapes, letters, numbers and sentences |
 | `make_voice.py` | Records the voice clips (run when you change sentences) |
 | `assets/voice_player.js` | Plays the clips; works on phones after the first tap |
-| `static/voice/` | 386 recorded voice clips (natural "Ava" neural voice) |
-| `static/animals/` | Animal photos from Wikimedia Commons + `CREDITS.md` |
+| `static/voice/` | Recorded voice clips (natural "Ava" neural voice). Only questions, "try again" and level-ups are spoken |
+| `static/animals/`, `static/colors/` | Photos from Wikimedia Commons + `CREDITS.md` in each |
 | `.streamlit/config.toml` | Colors, and turns on serving of the `static` folder |
 
 ## Run it on your computer

@@ -17,25 +17,37 @@ st.set_page_config(page_title="Tiny Explorers", page_icon="🦁", layout="center
                    initial_sidebar_state="collapsed")
 
 from content import (
-    ANIMALS, BUILDERS, CATEGORIES, CHAMPION, LEVEL_INFO, MAX_LEVEL, PRAISE, STARS_TO_LEVEL_UP,
+    BUILDERS, CATEGORIES, CHAMPION, LEVEL_INFO, MAX_LEVEL, PRAISE, STARS_TO_LEVEL_UP,
     TRY_AGAIN, clip_name, level_up_phrase,
 )
 
 HERE = Path(__file__).parent
 
 
+def folder_stamp(*parts):
+    """Changes whenever files are added/removed, so cached lists refresh after updates."""
+    folder = HERE.joinpath(*parts)
+    return tuple(sorted((d.name, d.stat().st_mtime) for d in [folder, *folder.iterdir()] if d.is_dir()))
+
+
 @st.cache_resource
-def recorded_clips():
+def recorded_clips(stamp=None):
     """Names of the voice clips made by make_voice.py."""
     return {f.name for f in (HERE / "static" / "voice").glob("*.mp3")}
 
 
 @st.cache_resource
-def animal_photos():
-    """emoji -> photo URL, for animals that have a photo in static/animals."""
-    folder = HERE / "static" / "animals"
-    return {emoji: f"app/static/animals/{name}.jpg"
-            for emoji, name, _ in ANIMALS if (folder / f"{name}.jpg").exists()}
+def photo_files(stamp=None):
+    """Photos available under static/ (e.g. 'animals/dog.jpg')."""
+    folder = HERE / "static"
+    return {f.relative_to(folder).as_posix() for f in folder.glob("*/*.jpg")}
+
+
+def photo_url(path):
+    """Browser URL for a photo, or None if it's missing or photos are off."""
+    if path and ss.photos_on and path in photo_files(folder_stamp("static")):
+        return f"app/static/{path}"
+    return None
 
 
 @st.cache_resource
@@ -122,16 +134,16 @@ def answer(label):
             lvl = ss.levels[cat]
             ss.message = ("level", f"🏆 LEVEL UP! You reached level {lvl}!")
             next_q = new_question(announce=False)
-            say(q["reveal"], level_up_phrase(lvl), next_q["speak"])
+            say(level_up_phrase(lvl), next_q["speak"])
             return
         ss.message = ("level", "👑 You're a champion! Keep playing!")
         next_q = new_question(announce=False)
-        say(q["reveal"], CHAMPION, next_q["speak"])
+        say(CHAMPION, next_q["speak"])
         return
 
     ss.message = ("good", f"🎉 {praise} {q['reveal']}")
     next_q = new_question(announce=False)
-    say(praise, q["reveal"], next_q["speak"])
+    say(next_q["speak"])  # no spoken praise - straight to the next question
 
 
 if "q" not in ss:
@@ -159,6 +171,9 @@ st.markdown(
     .picture { text-align:center; font-size: 5rem; line-height: 1.2; margin: 0 0 .5rem;
                word-break: break-word; }
     .picture.count { font-size: 3.2rem; letter-spacing: .4rem; }
+    .picture-photo { text-align: center; margin: 0 0 .75rem; }
+    .picture-photo img { max-width: 100%; height: 220px; object-fit: cover; border-radius: 24px;
+                         border: 4px solid #ffd166; }
     .msg { text-align:center; font-size: 1.6rem; font-weight: 700; padding: .6rem;
            border-radius: 18px; margin-top: .75rem; }
     .msg.good  { background:#d8f5d0; color:#1d6b12; }
@@ -188,6 +203,7 @@ st.markdown(
         .stars { font-size: 1.8rem; }
         .picture { font-size: 4rem; }
         .picture.count { font-size: 2.4rem; letter-spacing: .2rem; }
+        .picture-photo img { height: 160px; }
         .msg { font-size: 1.25rem; }
         .msg.level { font-size: 1.5rem; }
         .st-key-cats [data-testid="stHorizontalBlock"] { gap: .3rem; }
@@ -210,7 +226,7 @@ st.markdown(
 with st.sidebar:
     st.header("👪 Grown-ups")
     st.toggle("🔊 Read questions out loud", key="sound_on")
-    st.toggle("📷 Real animal photos", key="photos_on")
+    st.toggle("📷 Real photos (animals and colors)", key="photos_on")
     ss.level_picker = ss.levels[ss.category]  # keep picker in sync with the game
     st.selectbox(
         "Level for this game",
@@ -221,8 +237,8 @@ with st.sidebar:
     )
     st.button("🔄 Start over (all games)", on_click=reset_all, width="stretch")
     st.caption(f"Get {STARS_TO_LEVEL_UP} stars to level up. Each game has its own level.")
-    st.caption("Animal photos: Wikimedia Commons "
-               "([credits](app/static/animals/CREDITS.md)). Voice: Microsoft neural TTS.")
+    st.caption("Photos: Wikimedia Commons ([animal credits](app/static/animals/CREDITS.md), "
+               "[color credits](app/static/colors/CREDITS.md)). Voice: Microsoft neural TTS.")
 
 # ---------------------------------------------------------------------------
 # Main screen
@@ -248,7 +264,11 @@ st.markdown(
 
 q = ss.q
 st.markdown(f'<div class="prompt">{q["prompt"]}</div>', unsafe_allow_html=True)
-if q["picture"]:
+big_photo = photo_url(q.get("picture_photo"))
+if big_photo:
+    st.markdown(f'<div class="picture-photo"><img src="{big_photo}" alt="{q["picture"]}"></div>',
+                unsafe_allow_html=True)
+elif q["picture"]:
     extra = " count" if cat == "numbers" else ""
     st.markdown(f'<div class="picture{extra}">{q["picture"]}</div>', unsafe_allow_html=True)
 
@@ -256,8 +276,8 @@ if q["picture"]:
 choices = q["choices"]
 per_row = 2 if len(choices) in (2, 4) else 3
 
-# Real photos on the animal buttons (the emoji label stays for screen readers)
-photos = animal_photos() if (cat == "animals" and ss.photos_on) else {}
+# Real photos on the buttons (the emoji label stays for screen readers)
+photos = {label: url for label, path in q.get("photos", {}).items() if (url := photo_url(path))}
 photo_css = "".join(
     f'.st-key-choice_{i} button {{ background: #fff url("{photos[label]}") center 22% / cover no-repeat; }}'
     f'.st-key-choice_{i} button p {{ opacity: 0; }}'
@@ -293,7 +313,7 @@ if ss.celebrate:
 # ---------------------------------------------------------------------------
 
 if ss.sound_on and ss.say_lines:
-    clips = recorded_clips()
+    clips = recorded_clips(folder_stamp("static", "voice"))
     items = [{"text": t, "file": clip_name(t) if clip_name(t) in clips else None}
              for t in ss.say_lines]
     components.html(
