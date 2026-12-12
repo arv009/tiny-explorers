@@ -4,7 +4,9 @@
 // sound after a tap, so the first tap anywhere "unlocks" one shared <audio>
 // element; after that the game can play clips on its own.
 (function () {
-  if (window.__teVoice) return;
+  const VERSION = "__VERSION__";  // filled in by app.py; a new version replaces the old player
+  if (window.__teVoice && window.__teVoice.v === VERSION) return;
+  if (window.__teVoice && window.__teVoice.stop) window.__teVoice.stop();
 
   const audio = document.createElement("audio");
   audio.setAttribute("playsinline", "");
@@ -25,10 +27,11 @@
 
   const state = { queue: [], token: 0, unlocked: false, base: null };
 
-  // Where Streamlit serves ./static (works locally and on Streamlit Cloud)
+  // Where Streamlit serves ./static (works locally and on Streamlit Cloud).
+  // item.file is a path inside static/, e.g. "voice/abc.mp3" or "sfx/clap.mp3".
   function candidateBases() {
     const dir = location.href.split(/[?#]/)[0].replace(/[^/]*$/, "");
-    const list = [dir + "app/static/voice/", location.origin + "/app/static/voice/"];
+    const list = [dir + "app/static/", location.origin + "/app/static/"];
     if (state.base) list.unshift(state.base);
     return [...new Set(list)];
   }
@@ -53,7 +56,7 @@
     if (token !== state.token) return;           // a newer line replaced this one
     const item = state.queue.shift();
     if (!item) return;
-    if (!item.file) return speakWithDevice(item.text, () => playNext(token));
+    if (!item.file) return item.text ? speakWithDevice(item.text, () => playNext(token)) : playNext(token);
 
     const urls = candidateBases().map(b => b + item.file);
     const tryUrl = (i) => {
@@ -79,6 +82,8 @@
   }
 
   window.__teVoice = {
+    v: VERSION,
+    stop() { state.token += 1; audio.pause(); },
     play(json) {
       const items = JSON.parse(json);
       state.token += 1;

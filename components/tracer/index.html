@@ -1,0 +1,226 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 0 8px; }
+  canvas { background: #fff; border: 4px solid #ffd166; border-radius: 28px; touch-action: none;
+           -webkit-user-select: none; user-select: none; display: block; }
+  canvas.done { border-color: #06d6a0; box-shadow: 0 0 0 6px #c8f7e6; }
+  button { font: 700 17px system-ui, -apple-system, sans-serif; color: #2b2d42; background: #fff;
+           border: 2px solid #e6dcc6; border-radius: 16px; padding: 10px 22px; cursor: pointer;
+           touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:active { transform: scale(.97); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="pad"></canvas>
+  <button id="clear" type="button">Start over</button>
+</div>
+<script>
+// ---------------------------------------------------------------------------
+// Minimal Streamlit component protocol (no build step needed)
+// ---------------------------------------------------------------------------
+function send(type, data) {
+  window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), "*");
+}
+const setValue = (value) => send("streamlit:setComponentValue", { value, dataType: "json" });
+const setHeight = (h) => send("streamlit:setFrameHeight", { height: h });
+
+// ---------------------------------------------------------------------------
+// Shapes and lines to trace, as points in a 0..1 box (drawn in this order)
+// ---------------------------------------------------------------------------
+function circlePts(cx, cy, r, n = 64, start = -Math.PI / 2) {
+  const p = []; for (let i = 0; i <= n; i++) { const a = start + (i / n) * Math.PI * 2; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p;
+}
+function starPts() {
+  const p = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const r = i % 2 ? 0.17 : 0.4; p.push([0.5 + r * Math.cos(a), 0.53 + r * Math.sin(a)]); } return p;
+}
+function heartPts() {
+  const p = []; for (let i = 0; i <= 80; i++) { const t = Math.PI + (i / 80) * Math.PI * 2;
+    const x = 16 * Math.pow(Math.sin(t), 3), y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    p.push([0.5 + x / 42, 0.47 - y / 42]); } return p;
+}
+function wavePts() {
+  const p = []; for (let i = 0; i <= 60; i++) { const t = i / 60; p.push([0.1 + 0.8 * t, 0.5 - 0.16 * Math.sin(t * Math.PI * 4)]); } return p;
+}
+const PATHS = {
+  down: [[0.5, 0.12], [0.5, 0.88]],
+  across: [[0.12, 0.5], [0.88, 0.5]],
+  slant: [[0.25, 0.15], [0.75, 0.85]],
+  circle: circlePts(0.5, 0.5, 0.34),
+  zigzag: [[0.1, 0.66], [0.3, 0.34], [0.5, 0.66], [0.7, 0.34], [0.9, 0.66]],
+  square: [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]],
+  wave: wavePts(),
+  triangle: [[0.5, 0.14], [0.86, 0.82], [0.14, 0.82], [0.5, 0.14]],
+  star: starPts(),
+  heart: heartPts(),
+};
+
+// Harder levels need more of the guide covered and a neater line
+const NEED = [0.76, 0.79, 0.82, 0.85, 0.87];      // share of the guide covered
+const REACH = [1.3, 1.2, 1.1, 1.0, 0.92];          // how close counts as "on" the guide
+
+// ---------------------------------------------------------------------------
+// Tracing pad
+// ---------------------------------------------------------------------------
+const pad = document.getElementById("pad");
+const ctx = pad.getContext("2d");
+let S = 300, args = null, qid = null, done = false;
+let strokes = [], current = null;
+let guideMask, nearMask, targets = [], inkWidth = 20, reach = 30;
+
+function mkCanvas() { const c = document.createElement("canvas"); c.width = S; c.height = S; return c; }
+
+function glyphFont(text, c) {
+  let size = S * 0.92;
+  c.font = `700 ${size}px Arial, Helvetica, "Liberation Sans", sans-serif`;
+  const w = c.measureText(text).width;
+  if (w > S * 0.84) { size *= (S * 0.84) / w; }
+  return size;
+}
+
+// Draw the guide (on any canvas) and return info about it
+function drawGuide(c, mode) {
+  const t = args.target, level = Math.max(1, Math.min(5, args.level || 1));
+  c.lineCap = "round"; c.lineJoin = "round";
+  if (args.kind === "glyph") {
+    const size = glyphFont(t, c);
+    c.font = `700 ${size}px Arial, Helvetica, "Liberation Sans", sans-serif`;
+    c.textAlign = "center";
+    const m = c.measureText(t);
+    const y = S / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    if (mode === "show") {
+      c.fillStyle = "#efe8da"; c.fillText(t, S / 2, y);
+      c.setLineDash([7, 7]); c.lineWidth = 2.5; c.strokeStyle = "#b5aa98"; c.strokeText(t, S / 2, y); c.setLineDash([]);
+    } else if (mode === "target") {
+      c.fillStyle = "#000"; c.fillText(t, S / 2, y);
+    } else if (mode === "near") {
+      c.fillStyle = "#000"; c.strokeStyle = "#000"; c.lineWidth = size * 0.28;
+      c.fillText(t, S / 2, y); c.strokeText(t, S / 2, y);
+    }
+    return { ink: size * 0.11, reach: size * 0.11 * REACH[level - 1] };
+  }
+  const pts = (PATHS[t] || PATHS.down).map(([x, y]) => [x * S, y * S]);
+  const W = S * 0.085;
+  const line = (w, color, dash) => {
+    c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.setLineDash(dash || []); c.lineWidth = w; c.strokeStyle = color; c.stroke(); c.setLineDash([]);
+  };
+  if (mode === "show") {
+    line(W, "#efe8da"); line(3, "#b5aa98", [8, 9]);
+    c.fillStyle = "#06d6a0"; c.beginPath(); c.arc(pts[0][0], pts[0][1], W * 0.42, 0, Math.PI * 2); c.fill();  // start here
+  } else if (mode === "target") {
+    line(W * 0.45, "#000");
+  } else if (mode === "near") {
+    line(W * 2.6, "#000");
+  }
+  return { ink: W * 0.8, reach: W * 0.9 * REACH[level - 1] };
+}
+
+function setup() {
+  const avail = Math.max(240, Math.min(document.documentElement.clientWidth - 12, 460));
+  S = Math.floor(avail);
+  const dpr = window.devicePixelRatio || 1;
+  pad.style.width = S + "px"; pad.style.height = S + "px";
+  pad.width = Math.round(S * dpr); pad.height = Math.round(S * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // what must be covered, and the area that counts as "near the guide"
+  guideMask = mkCanvas(); const info = drawGuide(guideMask.getContext("2d"), "target");
+  nearMask = mkCanvas(); drawGuide(nearMask.getContext("2d"), "near");
+  inkWidth = info.ink; reach = info.reach;
+  const data = guideMask.getContext("2d").getImageData(0, 0, S, S).data;
+  targets = [];
+  for (let y = 2; y < S; y += 4) for (let x = 2; x < S; x += 4) if (data[(y * S + x) * 4 + 3] > 0) targets.push([x, y]);
+  redraw();
+  setHeight(S + 76);
+}
+
+function redraw() {
+  ctx.clearRect(0, 0, S, S);
+  drawGuide(ctx, "show");
+  ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = inkWidth;
+  ctx.strokeStyle = done ? "#06b67a" : "#7b2ff7";
+  for (const s of strokes) {
+    ctx.beginPath(); s.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    if (s.length === 1) ctx.lineTo(s[0][0] + 0.1, s[0][1]);
+    ctx.stroke();
+  }
+  pad.classList.toggle("done", done);
+}
+
+// Did the child cover enough of the guide, without scribbling everywhere?
+function check() {
+  if (done || !targets.length) return;
+  const cover = mkCanvas(), c = cover.getContext("2d");
+  c.lineCap = "round"; c.lineJoin = "round"; c.lineWidth = reach * 2; c.strokeStyle = "#000";
+  let total = 0;
+  for (const s of strokes) {
+    c.beginPath(); s.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    if (s.length === 1) c.lineTo(s[0][0] + 0.1, s[0][1]);
+    c.stroke(); total += s.length;
+  }
+  const cd = c.getImageData(0, 0, S, S).data;
+  let hit = 0;
+  // every part (top, bottom, left, right) must be mostly traced, not just one end
+  const xs = targets.map(t => t[0]), ys = targets.map(t => t[1]);
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const parts = { top: [0, 0], bottom: [0, 0], left: [0, 0], right: [0, 0] };
+  for (const [x, y] of targets) {
+    const on = cd[(y * S + x) * 4 + 3] > 0 ? 1 : 0;
+    hit += on;
+    for (const k of [y < my ? "top" : "bottom", x < mx ? "left" : "right"]) { parts[k][0] += on; parts[k][1]++; }
+  }
+  const level0 = Math.max(1, Math.min(5, args.level || 1));
+  for (const [got, all] of Object.values(parts)) {
+    if (all >= targets.length * 0.12 && got / all < NEED[level0 - 1] - 0.12) return;
+  }
+  const nd = nearMask.getContext("2d").getImageData(0, 0, S, S).data;
+  let inside = 0;
+  for (const s of strokes) for (const [x, y] of s) {
+    const xi = Math.max(0, Math.min(S - 1, Math.round(x))), yi = Math.max(0, Math.min(S - 1, Math.round(y)));
+    if (nd[(yi * S + xi) * 4 + 3] > 0) inside++;
+  }
+  const level = Math.max(1, Math.min(5, args.level || 1));
+  if (hit / targets.length >= NEED[level - 1] && inside / Math.max(1, total) >= 0.7) {
+    done = true; redraw(); setValue({ qid, done: true });
+  }
+}
+
+function pos(e) { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+let moves = 0;
+pad.addEventListener("pointerdown", (e) => {
+  if (done || !args) return;
+  e.preventDefault(); pad.setPointerCapture(e.pointerId);
+  current = [pos(e)]; strokes.push(current); redraw();
+});
+pad.addEventListener("pointermove", (e) => {
+  if (!current) return;
+  e.preventDefault();
+  current.push(pos(e)); redraw();
+  if (++moves % 12 === 0) check();
+});
+const end = () => { if (current) { current = null; check(); } };
+pad.addEventListener("pointerup", end);
+pad.addEventListener("pointercancel", end);
+document.getElementById("clear").addEventListener("click", () => { if (done) return; strokes = []; redraw(); });
+
+window.addEventListener("message", (event) => {
+  if (!event.data || event.data.type !== "streamlit:render") return;
+  const a = event.data.args || {};
+  if (a.qid !== qid) {          // a new thing to trace
+    qid = a.qid; args = a; done = false; strokes = []; current = null;
+  } else { args = a; }
+  setup();
+});
+let lastW = 0;
+window.addEventListener("resize", () => { const w = document.documentElement.clientWidth; if (args && Math.abs(w - lastW) > 20) { lastW = w; setup(); } });
+
+send("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

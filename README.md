@@ -2,18 +2,23 @@
 
 A simple learning game for toddlers, made with Python and Streamlit.
 
-**Games:** 🐶 Animals (real photos) · 🎨 Colors (photos of real objects) · 🔺 Shapes · 🔤 Letters · 🔢 Numbers
+**Games:** Animals · Colors · Shapes · Objects · Letters · Numbers · Tracing (lines & shapes, numbers, letters)
 
-**Levels:** each game has 5 levels. Get 5 ⭐ to level up.
+**Levels:** each game (and each tracing set) has 5 levels. Get 5 stars to level up.
 
 | Level | What changes |
 |-------|--------------|
 | 1 | 2 big choices, a few easy items |
 | 2–3 | 3 choices, more items |
 | 4 | 4 choices, all items (Letters: "Apple starts with…") |
-| 5 | 6 choices plus a challenge (Animals: "Who says Moo?", Colors: "What color is the banana?", Letters: little letters) |
+| 5 | 6 choices plus a challenge (Animals: "Who says Moo?", Colors: "What color is the pumpkin?", Objects: "Which one do we drink from?", Letters: little letters) |
 
-Grown-ups can turn the voice or photos off, pick a level, or start over in the sidebar (tap `»` at the top left).
+**Tracing:** kids trace with a finger. It counts when most of the guide is covered (every part of it, not just one end); scribbling doesn't count. Higher levels need neater tracing.
+
+**After a right answer:** a clap sound, the right picture glows for 3 seconds, then the next question is read out. No pop-ups or balloons.
+
+Real photos everywhere, drawn shapes and paint dots - no emojis.
+Grown-ups can turn the voice off, pick a level, skip a question, or start over in the sidebar (tap `>>` at the top left).
 
 ## Files
 
@@ -22,9 +27,11 @@ Grown-ups can turn the voice or photos off, pick a level, or start over in the s
 | `app.py` | The Streamlit app (screens, buttons, levels) |
 | `content.py` | All the animals, colors, shapes, letters, numbers and sentences |
 | `make_voice.py` | Records the voice clips (run when you change sentences) |
-| `assets/voice_player.js` | Plays the clips; works on phones after the first tap |
+| `assets/voice_player.js` | Plays the clips and the clap; works on phones after the first tap |
+| `components/tracer/` | The finger-tracing pad (plain HTML/JS, no build step) |
+| `make_clap.py` | Makes the clap sound in `static/sfx/` |
 | `static/voice/` | Recorded voice clips (natural "Ava" neural voice). Only questions, "try again" and level-ups are spoken |
-| `static/animals/`, `static/colors/` | Photos from Wikimedia Commons + `CREDITS.md` in each |
+| `static/animals/`, `colors/`, `objects/`, `letters/` | Photos from Wikimedia Commons + `CREDITS.md` in each |
 | `.streamlit/config.toml` | Colors, and turns on serving of the `static` folder |
 
 ## Run it on your computer
