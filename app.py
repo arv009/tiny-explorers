@@ -370,10 +370,7 @@ else:
     for i, label in enumerate(choices):
         art = q["art"].get(label, {})
         if "photo" in art and (url := photo_url(art["photo"])):
-            bg = f'#fff url("{url}") center 22% / cover no-repeat'
-            # stacked on phones the buttons are wide, so show the whole photo
-            css.append(f"@media (max-width: 640px) {{ .st-key-choice_{i} button "
-                       f"{{ background-size: contain !important; background-position: center !important; }} }}")
+            bg = f'#fff url("{url}") center 30% / cover no-repeat'  # fills the whole frame
         elif "shape" in art:
             bg = f'#fff url("{svg_url(art["shape"])}") center / auto 70% no-repeat'
         elif "dot" in art:
@@ -387,6 +384,10 @@ else:
         i = choices.index(ss.solved)
         css.append(f".st-key-choice_{i} button:disabled {{ opacity: 1; filter: none; "
                    f"border: 6px solid #06d6a0; transform: scale(1.06); box-shadow: 0 0 0 6px #c8f7e6; }}")
+    # Stacked on phones: taller frames when there are only a few, so photos crop less
+    if q["art"] and len(choices) <= 3:
+        css.append("@media (max-width: 640px) { .st-key-choices_pics button "
+                   "{ height: 200px !important; min-height: 200px !important; } }")
     if css:
         st.markdown(f"<style>{''.join(css)}</style>", unsafe_allow_html=True)
 
