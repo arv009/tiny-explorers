@@ -8,6 +8,7 @@ Run locally:  streamlit run app.py
 
 import json
 import random
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -74,6 +75,11 @@ if "category" not in ss:
 
 ss.setdefault("say_lines", [])
 ss.setdefault("photos_on", True)
+ss.setdefault("solved", None)  # the right answer, while we pause to celebrate it
+
+# Seconds to keep a right answer on screen before the next question
+PAUSE_AFTER_RIGHT = 3.0
+PAUSE_AFTER_LEVEL_UP = 4.5
 
 
 def say(*lines):
@@ -89,6 +95,7 @@ def new_question(announce=True):
         q = BUILDERS[ss.category](level)
     ss.q = q
     ss.wrong = set()
+    ss.solved = None
     if announce:
         say(q["speak"])
     return q
@@ -118,32 +125,33 @@ def reset_all():
 def answer(label):
     q = ss.q
     cat = ss.category
+    if ss.solved:  # already celebrating - ignore extra taps
+        return
     if label != q["answer"]:
         ss.wrong.add(label)
         ss.message = ("try", "Oops! Try again 💪")
         say(TRY_AGAIN, q["speak"])
         return
 
+    # Right answer: celebrate for a few seconds; the next question comes after
+    # the pause at the bottom of the page.
     praise = random.choice(PRAISE)
     ss.stars[cat] += 1
     ss.celebrate = True
+    ss.solved = label
     if ss.stars[cat] >= STARS_TO_LEVEL_UP:
         ss.stars[cat] = 0
         if ss.levels[cat] < MAX_LEVEL:
             ss.levels[cat] += 1
             lvl = ss.levels[cat]
             ss.message = ("level", f"🏆 LEVEL UP! You reached level {lvl}!")
-            next_q = new_question(announce=False)
-            say(level_up_phrase(lvl), next_q["speak"])
+            say(level_up_phrase(lvl))
             return
         ss.message = ("level", "👑 You're a champion! Keep playing!")
-        next_q = new_question(announce=False)
-        say(CHAMPION, next_q["speak"])
+        say(CHAMPION)
         return
-
     ss.message = ("good", f"🎉 {praise} {q['reveal']}")
-    next_q = new_question(announce=False)
-    say(next_q["speak"])  # no spoken praise - straight to the next question
+    ss.say_lines = []  # no spoken praise
 
 
 if "q" not in ss:
@@ -160,7 +168,7 @@ st.markdown(
     /* phone friendly: no double-tap zoom delay, no grey tap flash, no text selection */
     button { touch-action: manipulation; -webkit-tap-highlight-color: transparent;
              -webkit-user-select: none; user-select: none; }
-    .stAppDeployButton, [data-testid="stMainMenu"] { display: none; }
+    .stAppDeployButton, [data-testid="stMainMenu"], [data-testid="stStatusWidget"] { display: none; }
     header[data-testid="stHeader"] { background: transparent; }
     /* hide the invisible voice iframe so it takes no space */
     .stElementContainer:has(iframe[height="0"]) { display: none; }
@@ -291,7 +299,18 @@ with st.container(key="choices"):
         row = st.columns(per_row)
         for i, (col, label) in enumerate(zip(row, choices[start:start + per_row]), start):
             col.button(label, key=f"choice_{i}", width="stretch",
-                       disabled=label in ss.wrong, on_click=answer, args=(label,))
+                       disabled=label in ss.wrong or bool(ss.solved),
+                       on_click=answer, args=(label,))
+
+# Highlight the right answer while celebrating
+if ss.solved and ss.solved in choices:
+    i = choices.index(ss.solved)
+    st.markdown(
+        f"<style>.st-key-choice_{i} button:disabled {{ opacity: 1; filter: none; "
+        f"border: 6px solid #06d6a0; transform: scale(1.06); "
+        f"box-shadow: 0 0 0 6px #c8f7e6; }}</style>",
+        unsafe_allow_html=True,
+    )
 
 if ss.message:
     kind, text = ss.message
@@ -333,3 +352,14 @@ if ss.sound_on and ss.say_lines:
         """,
         height=0,
     )
+
+# ---------------------------------------------------------------------------
+# After a right answer: keep the celebration on screen, then the next question
+# ---------------------------------------------------------------------------
+
+if ss.solved:
+    level_up = ss.message and ss.message[0] == "level"
+    time.sleep(PAUSE_AFTER_LEVEL_UP if level_up else PAUSE_AFTER_RIGHT)
+    ss.message = None
+    new_question()  # also reads the new question out loud
+    st.rerun()
