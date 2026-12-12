@@ -98,6 +98,7 @@ TRACE_PATHS = [
 ]
 
 PRAISE = ["Great job!", "Yay! You did it!", "Super!", "Awesome!", "Wonderful!", "You're so smart!"]
+GOOD_JOB = "Good job!"
 TRY_AGAIN = "Oops! Try again!"
 CHAMPION = "Wow! You're a champion!"
 
@@ -305,11 +306,11 @@ BUILDERS = {
 
 # ---------------------------------------------------------------------------
 # Every sentence the game says out loud. make_voice.py records one clip each.
-# (Questions, "try again" and level-ups. Nothing is said after a right answer.)
+# (Questions, "Good job!", "try again" and level-ups.)
 # ---------------------------------------------------------------------------
 
 def all_phrases():
-    p = [TRY_AGAIN, CHAMPION]
+    p = [GOOD_JOB, TRY_AGAIN, CHAMPION]
     p += [level_up_phrase(n) for n in range(2, MAX_LEVEL + 1)]
     for name, sound in ANIMALS:
         p += [f"Where is the {name}?", f"Who says {sound}?"]

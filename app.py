@@ -18,7 +18,7 @@ st.set_page_config(page_title="Tiny Explorers", page_icon=":material/school:", l
                    initial_sidebar_state="collapsed")
 
 from content import (
-    BUILDERS, CATEGORIES, CHAMPION, GAMES, LEVEL_INFO, MAX_LEVEL, STARS_TO_LEVEL_UP,
+    BUILDERS, CATEGORIES, CHAMPION, GAMES, GOOD_JOB, LEVEL_INFO, MAX_LEVEL, STARS_TO_LEVEL_UP,
     TRACE_SETS, TRY_AGAIN, clip_name, level_up_phrase,
 )
 
@@ -109,9 +109,6 @@ def game():
     return ss.trace_set if ss.category == "tracing" else ss.category
 
 
-CLAP = "[clap]"  # stands for the clapping sound in say()
-
-
 def say(*lines):
     ss.say_lines = list(lines)
     ss.say_id += 1
@@ -175,12 +172,12 @@ def right_answer():
         if ss.levels[g] < MAX_LEVEL:
             ss.levels[g] += 1
             ss.message = ("level", f"LEVEL UP! You reached level {ss.levels[g]}!")
-            say(CLAP, level_up_phrase(ss.levels[g]))
+            say(GOOD_JOB, level_up_phrase(ss.levels[g]))
             return
         ss.message = ("level", "You're a champion! Keep playing!")
-        say(CLAP, CHAMPION)
+        say(GOOD_JOB, CHAMPION)
         return
-    say(CLAP)  # just a clap - no pop-up, no balloons
+    say(GOOD_JOB)  # just "Good job!" - no pop-up, no balloons
 
 
 def answer(label):
@@ -241,23 +238,27 @@ st.markdown(
     .msg.level { background:#fff3b0; color:#7a5a00; font-size: 2rem; }
 
     /* answer buttons */
-    .st-key-choices button {
+    [class*="st-key-choices"] button {
         min-height: 170px; border-radius: 28px; border: 4px solid #ffd166;
         background: #ffffff; transition: transform .1s ease;
     }
-    .st-key-choices button:hover { transform: scale(1.04); border-color: #ef476f; }
-    .st-key-choices button p { font-size: 84px !important; line-height: 1; font-weight: 800; }
-    .st-key-choices button:disabled { opacity: .25; filter: grayscale(1); }
+    [class*="st-key-choices"] button:hover { transform: scale(1.04); border-color: #ef476f; }
+    [class*="st-key-choices"] button p { font-size: 84px !important; line-height: 1; font-weight: 800; }
+    [class*="st-key-choices"] button:disabled { opacity: .25; filter: grayscale(1); }
+
+    /* picture buttons: all exactly the same size (the hidden name never changes it) */
+    .st-key-choices_pics button { height: 170px; min-height: 170px; padding: 0; overflow: hidden; }
+    .st-key-choices_pics button p { font-size: 0 !important; opacity: 0; }
 
     /* game menu */
     .st-key-cats button, .st-key-tracesets button { border-radius: 18px; min-height: 52px; }
     .st-key-cats button p, .st-key-tracesets button p { font-size: 1.05rem; font-weight: 700; }
     .st-key-tracesets { margin-top: .25rem; }
     /* keep buttons side by side on phones instead of stacking */
-    .st-key-choices [data-testid="stHorizontalBlock"],
+    [class*="st-key-choices"] [data-testid="stHorizontalBlock"],
     .st-key-cats [data-testid="stHorizontalBlock"],
     .st-key-tracesets [data-testid="stHorizontalBlock"] { flex-wrap: nowrap !important; gap: .5rem; }
-    .st-key-choices [data-testid="stColumn"],
+    [class*="st-key-choices"] [data-testid="stColumn"],
     .st-key-cats [data-testid="stColumn"],
     .st-key-tracesets [data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; width: auto !important; }
     @media (max-width: 640px) {
@@ -274,8 +275,13 @@ st.markdown(
         .st-key-tracesets [data-testid="stHorizontalBlock"] { gap: .3rem; }
         .st-key-cats button, .st-key-tracesets button { min-height: 48px; padding: .25rem; }
         .st-key-cats button p, .st-key-tracesets button p { font-size: .85rem; }
-        .st-key-choices button { min-height: 135px; }
-        .st-key-choices button p { font-size: 60px !important; }
+        [class*="st-key-choices"] button { min-height: 135px; }
+        [class*="st-key-choices"] button p { font-size: 60px !important; }
+        /* picture options: one per row on phones, all the same size */
+        .st-key-choices_pics [data-testid="stHorizontalBlock"] { flex-direction: column; gap: .7rem; }
+        .st-key-choices_pics [data-testid="stColumn"] { width: 100% !important; flex: 1 1 auto !important; }
+        .st-key-choices_pics button { height: 150px; min-height: 150px; }
+        .st-key-choices_pics button p { font-size: 0 !important; }
     }
     </style>
     """,
@@ -365,6 +371,9 @@ else:
         art = q["art"].get(label, {})
         if "photo" in art and (url := photo_url(art["photo"])):
             bg = f'#fff url("{url}") center 22% / cover no-repeat'
+            # stacked on phones the buttons are wide, so show the whole photo
+            css.append(f"@media (max-width: 640px) {{ .st-key-choice_{i} button "
+                       f"{{ background-size: contain !important; background-position: center !important; }} }}")
         elif "shape" in art:
             bg = f'#fff url("{svg_url(art["shape"])}") center / auto 70% no-repeat'
         elif "dot" in art:
@@ -372,8 +381,7 @@ else:
                   f'rgba(0,0,0,.18) 71% 75%, transparent 76%) center / 100% 100% no-repeat')
         else:
             continue
-        css.append(f".st-key-choice_{i} button {{ background: {bg}; }}"
-                   f".st-key-choice_{i} button p {{ opacity: 0; }}")
+        css.append(f".st-key-choice_{i} button {{ background: {bg}; }}")
     # Highlight the right answer while celebrating
     if ss.solved and ss.solved in choices:
         i = choices.index(ss.solved)
@@ -382,7 +390,8 @@ else:
     if css:
         st.markdown(f"<style>{''.join(css)}</style>", unsafe_allow_html=True)
 
-    with st.container(key="choices"):
+    # picture options get their own layout (equal sizes, stacked on phones)
+    with st.container(key="choices_pics" if q["art"] else "choices"):
         for start in range(0, len(choices), per_row):
             row = st.columns(per_row)
             for i, (col, label) in enumerate(zip(row, choices[start:start + per_row]), start):
@@ -406,8 +415,7 @@ st.button("Say it again", icon=":material/volume_up:", width="stretch",
 if ss.sound_on and ss.say_lines:
     clips = recorded_clips(folder_stamp("static", "voice"))
     js, version = player_js()
-    items = [{"text": "", "file": "sfx/clap.mp3"} if t == CLAP else
-             {"text": t, "file": f"voice/{clip_name(t)}" if clip_name(t) in clips else None}
+    items = [{"text": t, "file": f"voice/{clip_name(t)}" if clip_name(t) in clips else None}
              for t in ss.say_lines]
     components.html(
         f"""

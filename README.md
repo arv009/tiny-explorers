@@ -15,7 +15,7 @@ A simple learning game for toddlers, made with Python and Streamlit.
 
 **Tracing:** kids trace with a finger. It counts when most of the guide is covered (every part of it, not just one end); scribbling doesn't count. Higher levels need neater tracing.
 
-**After a right answer:** a clap sound, the right picture glows for 3 seconds, then the next question is read out. No pop-ups or balloons.
+**After a right answer:** the voice says "Good job!", the right picture glows for 3 seconds, then the next question is read out. No pop-ups or balloons.
 
 Real photos everywhere, drawn shapes and paint dots - no emojis.
 Grown-ups can turn the voice off, pick a level, skip a question, or start over in the sidebar (tap `>>` at the top left).
@@ -27,9 +27,8 @@ Grown-ups can turn the voice off, pick a level, skip a question, or start over i
 | `app.py` | The Streamlit app (screens, buttons, levels) |
 | `content.py` | All the animals, colors, shapes, letters, numbers and sentences |
 | `make_voice.py` | Records the voice clips (run when you change sentences) |
-| `assets/voice_player.js` | Plays the clips and the clap; works on phones after the first tap |
+| `assets/voice_player.js` | Plays the voice clips; works on phones after the first tap |
 | `components/tracer/` | The finger-tracing pad (plain HTML/JS, no build step) |
-| `make_clap.py` | Makes the clap sound in `static/sfx/` |
 | `static/voice/` | Recorded voice clips (natural "Ava" neural voice). Only questions, "try again" and level-ups are spoken |
 | `static/animals/`, `colors/`, `objects/`, `letters/` | Photos from Wikimedia Commons + `CREDITS.md` in each |
 | `.streamlit/config.toml` | Colors, and turns on serving of the `static` folder |
